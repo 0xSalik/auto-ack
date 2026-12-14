@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# local browser profile and session cookies (personal data — never commit)
+.browser-profile/
+.cookies.json
+.cookies.json.*
+profile/
+
+# local run artifacts
+.state.json
+.state.json.tmp
+logs/
+*.log
+
+# local config
+.env
+.env.local
+
+# misc
+.DS_Store
+*.png
+coverage/

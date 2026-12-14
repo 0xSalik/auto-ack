@@ -1,0 +1,47 @@
+{
+  "name": "iust-lecture-ack",
+  "version": "1.0.0",
+  "description": "Automate acknowledging lecture-plan topics on the IUST StudentService portal with configurable durations, ratings and comments.",
+  "keywords": [
+    "iust",
+    "student-service",
+    "lecture-plan",
+    "acknowledgement",
+    "automation",
+    "playwright"
+  ],
+  "homepage": "https://github.com/0xSalik/auto-ack#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0xSalik/auto-ack.git"
+  },
+  "bugs": {
+    "url": "https://github.com/0xSalik/auto-ack/issues"
+  },
+  "author": "Salik <contact@salikkhan.com>",
+  "license": "MIT",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "lecture-ack": "src/index.js"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    ".env.example"
+  ],
+  "scripts": {
+    "start": "node src/index.js run",
+    "run": "node src/index.js run",
+    "dry-run": "node src/index.js run --dry-run",
+    "list": "node src/index.js list",
+    "verify": "node src/index.js verify",
+    "test": "node test/e2e.js"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}
