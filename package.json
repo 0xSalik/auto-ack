@@ -1,6 +1,6 @@
 {
   "name": "iust-lecture-ack",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Automate acknowledging lecture-plan topics on the IUST StudentService portal with configurable durations, ratings and comments.",
   "keywords": [
     "iust",

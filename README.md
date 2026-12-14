@@ -17,6 +17,7 @@ Instead of opening the page, picking a course, picking a topic, typing the durat
 - [Install](#install)
 - [First run (login)](#first-run-login)
 - [Commands](#commands)
+- [Graphical interface](#graphical-interface)
 - [Configuration](#configuration)
 - [How durations are chosen](#how-durations-are-chosen)
 - [Resuming, logs and state](#resuming-logs-and-state)
@@ -40,6 +41,7 @@ Instead of opening the page, picking a course, picking a topic, typing the durat
 - Paces itself (≈1–2 s per topic by default) so the portal doesn't start returning `Server Busy`.
 - Retries failures, recovers from error pages, and stops safely if the session dies.
 - Records everything it submitted in `.state.json`, so a re-run never double-submits and you keep an audit trail.
+- Also ships a native desktop app (`npm run gui`) with runs, scans, checks and every setting in one window.
 
 It **never** stores your password. Login (registration number, password, captcha) happens manually in the browser window on the first run.
 
@@ -47,7 +49,7 @@ It **never** stores your password. Login (registration number, password, captcha
 
 The defaults cover the usual case: every course, **Topic delivered**, **5 stars**, comment **`good`**, theory **60** min (**50** from 1 November), labs **120** min (**100** from 1 November), one topic every 1–2 seconds. You do **not** need to create a `.env` file for this.
 
-**Prerequisites:** Node.js 20+ and **Google Chrome installed on your machine**. `npm install` only downloads the Node dependency (`playwright-core`); it does **not** download a browser. If Chrome isn't available, see [Requirements](#requirements).
+**Prerequisites:** Node.js 20+ and **Google Chrome installed on your machine**. `npm install` downloads the Node dependencies (`playwright-core` and the NodeGui native module); it does **not** download a browser. If Chrome isn't available, see [Requirements](#requirements).
 
 ```bash
 git clone https://github.com/0xSalik/auto-ack.git
@@ -110,7 +112,7 @@ The star rating, duration and comment don't need their own postbacks — they're
 
 Firefox and Safari are not supported.
 
-`npm install` installs only this project's dependency, `playwright-core`. **It does not install or download a browser.** That's why Chrome needs to be on the machine first — or why you run `npx playwright install chromium` yourself if you'd rather use the bundled one.
+`npm install` installs this project's dependencies, `playwright-core` and the NodeGui native module. **It does not install or download a browser.** That's why Chrome needs to be on the machine first — or why you run `npx playwright install chromium` yourself if you'd rather use the bundled one.
 
 If no supported browser is found, the tool exits with an error listing what it tried and how to fix it.
 
@@ -177,7 +179,10 @@ Pass `-y` / `--yes` (or set `ASSUME_YES=true`) to skip the prompt for unattended
 | `npm run dry-run` | Fill forms, log what would happen, never submit. |
 | `npm run list` | List pending topics and the duration each would use. |
 | `npm run verify` | Pending count per course (`0` = fully acknowledged). |
-| `npm test` | Run the end-to-end test against a mock portal. |
+| `npm run gui` | Native desktop app for runs, scans, checks and settings. |
+| `npm run gui:web` | Local web interface, kept as a fallback. |
+| `npm test` | Run the end-to-end CLI and web GUI tests against a mock portal. |
+| `npm run test:native` | Drive the real Qt window through every action (needs a desktop session). |
 
 All commands accept options:
 
@@ -202,6 +207,39 @@ npm start -- --session AUTUMN-2026
 | `-v`, `--version` | Version. |
 
 Command-line options win over `.env`, which wins over built-in defaults.
+
+## Graphical interface
+
+The same features are available as a native desktop window built with Qt through
+[NodeGUI](https://docs.nodegui.org/). There is no local web server and no browser shell:
+
+```bash
+npm run gui
+```
+
+The window has a quiet dark sidebar and four pages:
+
+- **Run** shows the saved configuration, starts a live run or a dry run, and streams progress, logs and per-course results. A live run asks for confirmation in a native dialog before submitting anything.
+- **Topics** scans the portal and lists every pending topic with its course, type and duration.
+- **Verify** shows the pending count and durations per course.
+- **Settings** exposes all 45 environment variables in nine groups. Save writes them to `.env` (creating it from `.env.example` when missing) and preserves comments, so the CLI and the app share one configuration. Values inherited from the shell are marked, because the shell still wins on the next read.
+
+Only one job runs at a time, and **Stop** finishes the current topic before stopping. Scans, checks and dry runs never submit. The portal browser stays visible during a live run so you can sign in again if the session expires. Sidebar status shows whether the run browser is open and when the session snapshot was last saved.
+
+The app runs under `qode`, the NodeGui runtime that ships with the native module
+(`npm run gui` invokes it automatically). Native prebuilds are provided for
+macOS, Windows and Linux; if `npm run gui` reports a missing `nodegui_core`, run
+`npm rebuild @nodegui/nodegui` and follow the
+[NodeGui installation notes](https://docs.nodegui.org/docs/guides/getting-started/#installation).
+
+The earlier web interface is still available as a fallback:
+
+```bash
+npm run gui:web
+```
+
+It listens on <http://127.0.0.1:4317>; use `GUI_PORT` to change the port and
+`GUI_HOST` to bind elsewhere. It rejects cross-origin API requests.
 
 ## Configuration
 
@@ -348,9 +386,21 @@ src/
   portal.js    page primitives: postbacks, dropdowns, fill, submit-and-confirm
   runner.js    scan, submit loop, retries, state, summaries
   index.js     CLI: run / list / verify, confirmation, logging
+  gui/
+    app.js         Qt window, sidebar, pages, native dialogs and job wiring
+    controller.js  UI-agnostic jobs: one-job lock, progress, browser reuse
+    ui.js          widget factories and table helpers
+    theme.js       the single Qt style sheet
+    fields.js      labels, groups and hints for every environment variable
+    store.js       effective values, validation, comment-preserving .env writes
+    server.js      optional web fallback: HTTP + SSE, same features
+    public/        web fallback UI
 test/
   mock-portal.js  ASP.NET-like fixture with the same element ids
-  e2e.js          list → run → assertions (durations, rating, comments)
+  e2e.js          CLI: list → run → assertions (durations, rating, comments)
+  gui.js          web GUI: assets, settings, scan, verify, dry run, live run
+  native.js       Qt app: scan, verify, dry run, live run, settings, job lock
+  native-smoke.js quick Qt window construction check
 ```
 
 The portal markup is intentionally isolated in `src/portal.js` and the selectors in `src/config.js`, so a redesign only needs those touched.
@@ -361,14 +411,31 @@ The portal markup is intentionally isolated in `src/portal.js` and the selectors
 npm test
 ```
 
-The test spins up a local mock of the acknowledgement page (same ids, same postback behaviour), then runs the real CLI against it and checks that:
+Both tests spin up a local mock of the acknowledgement page (same ids, same postback behaviour). The CLI test checks that:
 
 - `list` sees every pending topic and submits nothing,
 - durations are 60 / 50 for theory and 120 / 100 for labs,
 - rating, comment and delivered state arrive correctly,
 - nothing is left pending afterwards.
 
-No network access or real account is involved.
+The web GUI test loads the page in a headless browser and checks that:
+
+- every static asset, API endpoint and all 45 settings load,
+- settings save to `.env` and are read back,
+- scan, verify and dry run submit nothing,
+- the confirmation dialog and one-job lock work,
+- a live run uses the saved rating and acknowledges all four topics.
+
+Run only the web GUI test with `npm run test:gui`. No network access or real account is involved.
+
+The native test opens the real Qt window under `qode` and drives the same actions through the actual widgets: scan, verify, dry run, live run, the one-job lock, and saving settings. It also checks that invalid settings are rejected before writing `.env`:
+
+```bash
+npm run test:native
+npm run test:native:smoke   # window construction only
+```
+
+Both need a desktop session, so they are not part of `npm test`.
 
 ## License
 
