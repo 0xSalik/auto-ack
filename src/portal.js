@@ -32,7 +32,22 @@ class Portal {
 
   async isLoginPage() {
     if (this.page.url().includes('/Account/Login')) return true;
-    return !(await this.hasForm());
+    if (await this.hasForm()) return false;
+    // A 403 or a broken page is not a login screen. Only wait for the user
+    // when the page actually asks for credentials.
+    return this.hasLoginForm();
+  }
+
+  async hasLoginForm() {
+    try {
+      await this.page.waitForSelector('input[type="password"]', {
+        timeout: 500,
+        state: 'attached',
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async hasForm() {
@@ -105,7 +120,12 @@ class Portal {
         await this.waitForLogin();
         return this.goToForm();
       }
-      throw new Error('The acknowledgement form did not load. Check PORTAL_BASE_URL / ACK_PAGE_PATH.');
+      throw new Error(
+        `The acknowledgement form did not load at ${this.page.url()}. ` +
+          (this.cfg.browser.headless
+            ? 'If the portal blocks headless browsers, turn Headless mode off in Settings.'
+            : 'Check PORTAL_BASE_URL / ACK_PAGE_PATH.')
+      );
     }
   }
 

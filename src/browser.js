@@ -38,6 +38,7 @@ async function launch(cfg, { log }) {
         ...optionsForBrowser,
       });
       log(`Browser: ${label}`);
+      if (cfg.browser.headless) await maskHeadless(context, cfg, log);
       await restoreCookies(context, cfg, log);
       return context;
     } catch (error) {
@@ -56,6 +57,32 @@ async function launch(cfg, { log }) {
       '  - or set BROWSER_EXECUTABLE_PATH to a Chromium-based browser binary',
     ].join('\n')
   );
+}
+
+/**
+ * The portal rejects requests whose user agent says "HeadlessChrome" with a
+ * 403. Keep the normal Chrome user agent so an already signed-in profile can
+ * be used without a visible window. This runs before the first navigation.
+ */
+async function maskHeadless(context, cfg, log) {
+  const apply = async (page) => {
+    try {
+      if (page.isClosed()) return;
+      const ua = await page.evaluate(() => navigator.userAgent);
+      if (!ua.includes('HeadlessChrome')) return;
+      const session = await context.newCDPSession(page);
+      await session.send('Network.setUserAgentOverride', {
+        userAgent: ua.replace(/HeadlessChrome/g, 'Chrome'),
+        acceptLanguage: cfg.browser.locale ? `${cfg.browser.locale},en;q=0.9` : undefined,
+      });
+      log('Browser: headless mode masked as a normal Chrome window');
+    } catch (error) {
+      log(`Browser: could not mask the headless user agent (${error.message})`);
+    }
+  };
+
+  for (const page of context.pages()) await apply(page);
+  context.on('page', (page) => apply(page));
 }
 
 async function restoreCookies(context, cfg, log) {

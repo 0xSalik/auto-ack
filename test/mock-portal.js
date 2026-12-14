@@ -129,6 +129,14 @@ function startMock() {
   const state = createState();
 
   const server = http.createServer((req, res) => {
+    // The real portal rejects headless Chrome with a 403. Reproduce that so the
+    // tests catch a missing user-agent mask.
+    if (/HeadlessChrome/.test(String(req.headers['user-agent'] || ''))) {
+      res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
+      res.end('403 - Forbidden: Access is denied.');
+      return;
+    }
+
     if (req.method === 'POST') {
       let body = '';
       req.on('data', (chunk) => (body += chunk));
