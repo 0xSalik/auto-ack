@@ -90,9 +90,16 @@ async function clickAndWait(app, button) {
     assert.strictEqual(app.controller.snapshot().results.verify.data.total, 4);
 
     const dryJob = await clickAndWait(app, app.pages.run.dryButton);
+    const dryData = app.controller.snapshot().results.dry.data;
     assert.strictEqual(dryJob.status, 'done', `dry run finished: ${dryJob.error || ''}`);
-    assert.strictEqual(app.controller.snapshot().results.dry.data.dryRun, true);
-    assert.strictEqual(app.controller.snapshot().results.dry.data.submitted, 4);
+    assert.strictEqual(dryData.dryRun, true);
+    assert.strictEqual(dryData.submitted, 4);
+    assert.strictEqual(dryData.perCourse.length, 2, 'dry run reports each course');
+    assert.strictEqual(
+      dryData.perCourse.reduce((count, course) => count + course.submitted, 0),
+      4,
+      'dry run per-course counts add up'
+    );
     assert.strictEqual(mock.saved().length, 0, 'dry run must not submit anything');
     console.log('   ok');
 

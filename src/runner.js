@@ -171,6 +171,8 @@ async function run(cfg, { context, log, shouldStop, onProgress }) {
     for (const { course, topics } of plan) {
       if (shouldStop()) break;
       if (!topics.length) continue;
+      const stats = { course: course.text, submitted: 0, failed: 0, durations: {} };
+      summary.perCourse.push(stats);
       await portal.selectCourse(course);
 
       for (const topic of topics) {
@@ -188,9 +190,12 @@ async function run(cfg, { context, log, shouldStop, onProgress }) {
 
         if (filled.ok) {
           summary.submitted += 1;
+          stats.submitted += 1;
+          stats.durations[duration] = (stats.durations[duration] || 0) + 1;
           log(`[dry] ${course.text} | ${duration}m | ${topic.text}`);
         } else {
           summary.failed += 1;
+          stats.failed += 1;
           log(`[dry] FAILED ${topic.text} (${filled.reason})`);
         }
         progressEvent({
