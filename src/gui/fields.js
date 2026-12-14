@@ -3,7 +3,7 @@
 /**
  * The settings form is generated from this list, so every environment variable
  * the CLI understands is editable in the GUI. Keep the groups in reading order;
- * the settings page uses them as collapsible sections.
+ * both settings pages use them as sections.
  */
 
 const GROUPS = [

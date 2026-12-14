@@ -94,7 +94,7 @@ function selectionSummary(values) {
 }
 
 function confirmLiveRun(parent, values) {
-  const box = new QMessageBox();
+  const box = new QMessageBox(parent);
   box.setWindowTitle('Start live run');
   box.setText('Submit acknowledgements for pending topics?');
   box.setInformativeText(
@@ -108,20 +108,26 @@ function confirmLiveRun(parent, values) {
   cancel.setText('Cancel');
   box.addButton(start, ButtonRole.AcceptRole);
   box.addButton(cancel, ButtonRole.RejectRole);
-  box.setDefaultButton(cancel);
-  const result = box.exec();
+  cancel.setDefault(true);
+  // NodeGui's QMessageBox returns an opaque code for custom buttons, so track
+  // the accepted click directly instead of comparing exec()'s result.
+  let confirmed = false;
+  start.addEventListener('clicked', () => {
+    confirmed = true;
+  });
+  box.exec();
   box.close();
-  return result === 1;
+  return confirmed;
 }
 
 function message(parent, text, title = 'auto-ack') {
-  const box = new QMessageBox();
+  const box = new QMessageBox(parent);
   box.setWindowTitle(title);
   box.setText(text);
   const ok = keep(new QPushButton());
   ok.setText('OK');
   box.addButton(ok, ButtonRole.AcceptRole);
-  box.setDefaultButton(ok);
+  ok.setDefault(true);
   box.exec();
   box.close();
 }
@@ -348,10 +354,11 @@ function start() {
 
     function renderRunResult(summary) {
       const dry = Boolean(summary.dryRun);
-      submittedMetric.name.setText(dry ? 'FILLED' : 'SUBMITTED');
-      resultsTable.setHorizontalHeaderLabels(
-        ['COURSE', dry ? 'FILLED' : 'SUBMITTED', 'FAILED', 'DURATIONS']
-      );
+      const headers = ['COURSE', dry ? 'FILLED' : 'SUBMITTED', 'FAILED', 'DURATIONS'];
+      submittedMetric.name.setText(headers[1]);
+      if (resultsTable.headerItems && resultsTable.headerItems[1]) {
+        resultsTable.headerItems[1].setText(headers[1]);
+      }
 
       pendingMetric.value.setText(String(summary.total));
       submittedMetric.value.setText(String(summary.submitted));
@@ -379,9 +386,7 @@ function start() {
           .join(', ');
         return [entry.course, entry.submitted, entry.failed, durations];
       });
-      fillTable(resultsTable, ['COURSE', dry ? 'FILLED' : 'SUBMITTED', 'FAILED', 'DURATIONS'], rows, {
-        stretches: [3],
-      });
+      fillTable(resultsTable, headers, rows, { stretches: [3] });
       fitTable(resultsTable, rows.length, 8);
       resultsTable.setColumnWidth(0, 240);
       resultsTable.setColumnWidth(1, 90);
@@ -878,6 +883,7 @@ function start() {
       `background: ${info.open ? '#22c55e' : '#64748b'}; border-radius: 4px;`
     );
     browserLink.setText(info.open ? 'Close browser' : 'Open browser');
+    run.portalButton.setText(info.open ? 'Close portal browser' : 'Open portal browser');
     browserCookie.setText(
       info.cookieAt ? `Session saved ${clock(info.cookieAt)}` : 'No saved session yet'
     );
