@@ -11,6 +11,7 @@ Instead of opening the page, picking a course, picking a topic, typing the durat
 ## Contents
 
 - [What it does](#what-it-does)
+- [Quick start (defaults)](#quick-start-defaults)
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
 - [Install](#install)
@@ -42,6 +43,54 @@ Instead of opening the page, picking a course, picking a topic, typing the durat
 
 It **never** stores your password. Login (registration number, password, captcha) happens manually in the browser window on the first run.
 
+## Quick start (defaults)
+
+The defaults cover the usual case: every course, **Topic delivered**, **5 stars**, comment **`good`**, theory **60** min (**50** from 1 November), labs **120** min (**100** from 1 November), one topic every 1–2 seconds. You do **not** need to create a `.env` file for this.
+
+**Prerequisites:** Node.js 20+ and **Google Chrome installed on your machine**. `npm install` only downloads the Node dependency (`playwright-core`); it does **not** download a browser. If Chrome isn't available, see [Requirements](#requirements).
+
+```bash
+git clone https://github.com/0xSalik/auto-ack.git
+cd auto-ack
+npm install
+```
+
+**1. Preview — read-only, submits nothing.** A Chrome window opens; log in once (registration number, password, captcha). The tool waits, then lists every pending topic and the duration it would use.
+
+```bash
+npm run list
+```
+
+**2. Dry run — fills the real form but never clicks Submit.**
+
+```bash
+npm run dry-run
+```
+
+**3. Live run.** Same flow, plus a confirmation prompt. Leave the window open while it works.
+
+```bash
+npm start
+```
+
+Answer `y`. You'll see one line per saved topic:
+
+```
+[12/417] Operating System | 60m | Unit-3--CPU scheduling, dated : 02-09-2026
+```
+
+**4. Verify.**
+
+```bash
+npm run verify   # every course should show 0 pending
+```
+
+To change the rating, comment, durations, cutoff, courses or pacing, copy the template and edit it — see [Configuration](#configuration):
+
+```bash
+cp .env.example .env
+```
+
 ## How it works
 
 The portal is an ASP.NET WebForms app (the `__EVENTTARGET` / `__VIEWSTATE` style). Two details matter:
@@ -54,12 +103,16 @@ The star rating, duration and comment don't need their own postbacks — they're
 ## Requirements
 
 - **Node.js 20+**
-- A Chromium-based browser:
-  - Google Chrome (default), or
-  - Microsoft Edge, or
-  - Playwright's bundled Chromium (`npx playwright install chromium`)
+- **A Chromium-based browser already installed:**
+  - **Google Chrome** — recommended and used by default, or
+  - Microsoft Edge (`BROWSER_CHANNEL=msedge`), or
+  - Playwright's bundled Chromium (`npx playwright install chromium`, then set `BROWSER_CHANNEL=` empty).
 
-Only dependency: `playwright-core` (no bundled browser download).
+Firefox and Safari are not supported.
+
+`npm install` installs only this project's dependency, `playwright-core`. **It does not install or download a browser.** That's why Chrome needs to be on the machine first — or why you run `npx playwright install chromium` yourself if you'd rather use the bundled one.
+
+If no supported browser is found, the tool exits with an error listing what it tried and how to fix it.
 
 ## Install
 
@@ -67,10 +120,10 @@ Only dependency: `playwright-core` (no bundled browser download).
 git clone https://github.com/0xSalik/auto-ack.git
 cd auto-ack
 npm install
-cp .env.example .env
+cp .env.example .env   # optional — skip it to use the defaults
 ```
 
-Edit `.env` if the defaults don't match what you want to submit.
+Edit `.env` only if the defaults in [Quick start](#quick-start-defaults) aren't what you want.
 
 ## First run (login)
 
