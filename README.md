@@ -67,6 +67,8 @@ npm run gui
 
 Sign in once in the portal browser when it opens. Then use **Topics** for a read-only scan, **Run → Dry run** to fill the forms without submitting, and **Run → Start live run** to submit after the confirmation prompt. **Verify** shows pending counts per course, and **Settings** edits all 45 values. There is no separate "preview" step: the Topics scan lists pending topics and their durations without submitting.
 
+To keep the browser window out of the way, enable **Settings → Browser → Headless mode** and save. Sign in once with **Open portal browser** first; if the session is missing, a headless run stops immediately and tells you to sign in rather than waiting invisibly.
+
 ### Command line
 
 **1. Preview — read-only, submits nothing.** A Chrome window opens; log in once (registration number, password, captcha). The tool waits, then lists every pending topic and the duration it would use.
@@ -321,7 +323,7 @@ Copy `.env.example` to `.env` and edit. Every portal form field is exposed. Full
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `HEADLESS` | `false` | Visible window. Keep it visible so you can log in and watch what happens. |
+| `HEADLESS` | `false` | Hide the browser window. Sign in once with a visible browser; a run with no session fails immediately with instructions. |
 | `BROWSER_CHANNEL` | `chrome` | `chrome`, `msedge`, `chromium`, or empty for Playwright's bundled browser. |
 | `BROWSER_EXECUTABLE_PATH` | *(empty)* | Explicit browser binary; overrides the channel. |
 | `PROFILE_DIR` | `.browser-profile` | Persistent profile (keeps the login between runs). |
@@ -423,7 +425,7 @@ The portal markup is intentionally isolated in `src/portal.js` and the selectors
 npm test
 ```
 
-Both tests spin up a local mock of the acknowledgement page (same ids, same postback behaviour). The CLI test checks that:
+The end-to-end tests spin up a local mock of the acknowledgement page (same ids, same postback behaviour). The CLI test checks that:
 
 - `list` sees every pending topic and submits nothing,
 - durations are 60 / 50 for theory and 120 / 100 for labs,
@@ -438,7 +440,7 @@ The web GUI test loads the page in a headless browser and checks that:
 - the confirmation dialog and one-job lock work,
 - a live run uses the saved rating and acknowledges all four topics.
 
-Run only the web GUI test with `npm run test:gui`. No network access or real account is involved.
+Run only the web GUI test with `npm run test:gui`. No network access or real account is involved. A small guard test also checks that a headless run fails fast with sign-in instructions instead of waiting on the login screen.
 
 The native test opens the real Qt window under `qode` and drives the same actions through the actual widgets: scan, verify, dry run, live run, the one-job lock, and saving settings. It also checks that invalid settings are rejected before writing `.env`:
 

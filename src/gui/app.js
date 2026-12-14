@@ -900,7 +900,8 @@ function start() {
         `${values.SESSION || 'portal default session'} · ` +
           `${courses.length ? `${courses.length} course${courses.length === 1 ? '' : 's'} selected` : 'all courses'} · ` +
           `rating ${values.RATING} · theory ${values.DURATION_THEORY}/${values.DURATION_THEORY_LATE} min · ` +
-          `lab ${values.DURATION_LAB}/${values.DURATION_LAB_LATE} min · cutoff ${values.LATE_CUTOFF}`
+          `lab ${values.DURATION_LAB}/${values.DURATION_LAB_LATE} min · cutoff ${values.LATE_CUTOFF} · ` +
+          `${values.HEADLESS === 'true' ? 'headless browser' : 'visible browser'}`
       );
     } catch {
       run.configLine.setText('Configuration could not be read. Check the Settings page.');
