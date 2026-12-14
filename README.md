@@ -80,7 +80,7 @@ npm run list        # read-only preview, does not submit anything
 
 On first use a browser window opens on the portal's login page. Sign in with your registration number, password and captcha. The tool waits (10 minutes by default), then continues on its own.
 
-Your session is kept in a local browser profile (`.browser-profile/`) and a cookie snapshot (`.cookies.json`). Later runs usually skip the login; when the portal expires the session, the tool pauses and asks you to sign in again — including mid-run.
+Your session is kept in a local browser profile (`.browser-profile/`) and a cookie snapshot (`.cookies.json`). If the portal drops you on the dashboard instead of the acknowledgement page, the tool opens that page itself. Later runs usually skip the login; when the portal expires the session, the tool pauses and asks you to sign in again — including mid-run.
 
 Then do a dry run:
 
