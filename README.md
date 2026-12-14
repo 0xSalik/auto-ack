@@ -57,6 +57,18 @@ cd auto-ack
 npm install
 ```
 
+You can use either the desktop app or the CLI; both read the same `.env` and reuse the same browser session.
+
+### Desktop app
+
+```bash
+npm run gui
+```
+
+Sign in once in the portal browser when it opens. Then use **Topics** for a read-only scan, **Run → Dry run** to fill the forms without submitting, and **Run → Start live run** to submit after the confirmation prompt. **Verify** shows pending counts per course, and **Settings** edits all 45 values. There is no separate "preview" step: the Topics scan lists pending topics and their durations without submitting.
+
+### Command line
+
 **1. Preview — read-only, submits nothing.** A Chrome window opens; log in once (registration number, password, captcha). The tool waits, then lists every pending topic and the duration it would use.
 
 ```bash
