@@ -1,0 +1,322 @@
+# auto-ack
+
+Automates the **Acknowledge Lecture Plan** form on IUST's StudentService portal.
+
+Instead of opening the page, picking a course, picking a topic, typing the duration, fighting the star dropdown and clicking Submit a few hundred times per semester, you log in once and run one command. The tool fills the same form the portal gives you, one topic at a time, and waits for the portal to confirm each save.
+
+> **Not affiliated with IUST.** This is a personal automation tool. Use it only with your own account, and only for lectures that were actually delivered — an acknowledgement is a statement from you, not from this script. Check your institution's rules before using it.
+
+---
+
+## Contents
+
+- [What it does](#what-it-does)
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
+- [Install](#install)
+- [First run (login)](#first-run-login)
+- [Commands](#commands)
+- [Configuration](#configuration)
+- [How durations are chosen](#how-durations-are-chosen)
+- [Resuming, logs and state](#resuming-logs-and-state)
+- [Troubleshooting](#troubleshooting)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [License](#license)
+
+---
+
+## What it does
+
+- Finds every **pending** topic for every course you're enrolled in.
+- Selects the topic (the portal requires a real postback — see below).
+- Fills the form exactly as a human would:
+  - Acknowledgement: **Topic delivered** (configurable)
+  - Class duration: **60** minutes for theory, **50** for lectures on/after 1 November (configurable)
+  - Rate topic: **5 stars** (configurable)
+  - Comments: **good** (configurable)
+- Submits, waits for the topic to disappear from the pending list, then moves on.
+- Paces itself (≈1–2 s per topic by default) so the portal doesn't start returning `Server Busy`.
+- Retries failures, recovers from error pages, and stops safely if the session dies.
+- Records everything it submitted in `.state.json`, so a re-run never double-submits and you keep an audit trail.
+
+It **never** stores your password. Login (registration number, password, captcha) happens manually in the browser window on the first run.
+
+## How it works
+
+The portal is an ASP.NET WebForms app (the `__EVENTTARGET` / `__VIEWSTATE` style). Two details matter:
+
+1. **The topic dropdown must raise its change postback.** Setting the `<select>` value with JavaScript and submitting directly makes the server answer `Server Busy`. The tool selects the option through the DOM, which triggers the page's own `__doPostBack`, and waits for the network response before touching the rest of the form.
+2. **Acknowledged topics disappear from the dropdown.** That's how the tool confirms a save: after clicking Submit, it polls until the topic is no longer listed. If it stays, the submission is retried.
+
+The star rating, duration and comment don't need their own postbacks — they're plain form fields, so they're filled client-side before the Submit postback.
+
+## Requirements
+
+- **Node.js 20+**
+- A Chromium-based browser:
+  - Google Chrome (default), or
+  - Microsoft Edge, or
+  - Playwright's bundled Chromium (`npx playwright install chromium`)
+
+Only dependency: `playwright-core` (no bundled browser download).
+
+## Install
+
+```bash
+git clone https://github.com/0xSalik/auto-ack.git
+cd auto-ack
+npm install
+cp .env.example .env
+```
+
+Edit `.env` if the defaults don't match what you want to submit.
+
+## First run (login)
+
+```bash
+npm run list        # read-only preview, does not submit anything
+```
+
+On first use a browser window opens on the portal's login page. Sign in with your registration number, password and captcha. The tool waits (10 minutes by default), then continues on its own.
+
+Your session is kept in a local browser profile (`.browser-profile/`) and a cookie snapshot (`.cookies.json`). Later runs usually skip the login; when the portal expires the session, the tool pauses and asks you to sign in again — including mid-run.
+
+Then do a dry run:
+
+```bash
+npm run dry-run
+```
+
+This fills the form for every pending topic and logs what it *would* submit, without ever clicking Submit.
+
+When that looks right:
+
+```bash
+npm start
+```
+
+You'll get a configuration summary and a confirmation prompt:
+
+```
+Configuration:
+  Portal                       https://studentservice.iust.ac.in/Services/ls-acknowledge-lecture-plan
+  Session                      (portal default)
+  Courses                      (all)
+  Acknowledgement              Topic delivered
+  Rating                       5 stars
+  Comments                     "good"
+  Duration (theory)            60 min, 50 min from 2026-11-01
+  Duration (lab)               120 min, 100 min from 2026-11-01
+  Delay between topics         900-1600 ms
+  Mode                         LIVE
+
+Submit these acknowledgements? [y/N]
+```
+
+Pass `-y` / `--yes` (or set `ASSUME_YES=true`) to skip the prompt for unattended runs.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Acknowledge every pending topic (live submission). |
+| `npm run dry-run` | Fill forms, log what would happen, never submit. |
+| `npm run list` | List pending topics and the duration each would use. |
+| `npm run verify` | Pending count per course (`0` = fully acknowledged). |
+| `npm test` | Run the end-to-end test against a mock portal. |
+
+All commands accept options:
+
+```bash
+npm start -- --course "Operating System" --yes
+npm run list -- --course "Operating System Lab" --limit 5
+npm run verify -- --json
+npm start -- --dry-run --headless
+npm start -- --session AUTUMN-2026
+```
+
+| Option | Description |
+| --- | --- |
+| `-y`, `--yes` | Skip the confirmation prompt. |
+| `--dry-run` | Fill but never submit. |
+| `--headless` | No visible window (only useful after you're already logged in). |
+| `--course <name>` | Restrict to one course, by name or numeric id. Repeatable. |
+| `--limit <n>` | At most `n` topics per course. |
+| `--session <name>` | Select a session, e.g. `AUTUMN-2026`. |
+| `--json` | Machine-readable output for `list` / `verify`. |
+| `-h`, `--help` | Usage. |
+| `-v`, `--version` | Version. |
+
+Command-line options win over `.env`, which wins over built-in defaults.
+
+## Configuration
+
+Copy `.env.example` to `.env` and edit. Every portal form field is exposed. Full reference:
+
+### Portal and session
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORTAL_BASE_URL` | `https://studentservice.iust.ac.in` | Portal origin. |
+| `ACK_PAGE_PATH` | `/Services/ls-acknowledge-lecture-plan` | Path of the acknowledgement page. |
+| `START_URL` | *(empty)* | Full URL override; wins over the two values above. |
+| `SESSION` | *(empty)* | Session to select (e.g. `AUTUMN-2026`). Empty keeps the portal default. |
+
+### What to acknowledge
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `COURSES` | *(empty)* | Comma separated course names or ids. Empty = all courses. Names must match exactly, case-insensitively (`Operating System` ≠ `Operating System Lab`). |
+| `EXCLUDE_COURSES` | *(empty)* | Comma separated names or ids to skip. |
+| `TOPIC_MATCH` | *(empty)* | Regex (case-insensitive) applied to the topic label. E.g. `^Unit-3` or `lab` — handy for partially acknowledging a course. |
+| `MAX_TOPICS_PER_COURSE` | `0` | Cap per course. `0` = no limit. |
+
+### Form values
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DELIVERED` | `true` | `true` = **Topic delivered**, `false` = **Not delivered**. |
+| `RATING` | `5` | Stars, `1`–`5`. |
+| `COMMENTS` | `good` | Comment text. Quote values containing spaces: `COMMENTS="covered in class"`. |
+
+### Class duration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DURATION_THEORY` | `60` | Theory lectures before the cutoff. |
+| `DURATION_THEORY_LATE` | `50` | Theory lectures on/after the cutoff. |
+| `DURATION_LAB` | `120` | Lab sessions before the cutoff. |
+| `DURATION_LAB_LATE` | `100` | Lab sessions on/after the cutoff. |
+| `LATE_CUTOFF` | `2026-11-01` | Cutoff date, `YYYY-MM-DD`. |
+| `LAB_PATTERN` | `\blab\b` | Course names matching this regex use the lab durations. |
+
+### Pacing and resilience
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DELAY_MIN_MS` / `DELAY_MAX_MS` | `900` / `1600` | Random pause between topics. Raising these is the first fix for throttling. |
+| `SETTLE_MS` | `120` | Extra pause after each page update. |
+| `POSTBACK_TIMEOUT_MS` | `45000` | Max wait for a postback response. |
+| `NAV_TIMEOUT_MS` | `60000` | Page navigation timeout. |
+| `RETRIES` | `2` | Retries per course / failed topic. |
+| `RETRY_BACKOFF_MS` | `2500` | Wait before a retry. |
+| `COURSE_PAUSE_MIN_MS` / `COURSE_PAUSE_MAX_MS` | `1200` / `2200` | Pause between courses. |
+| `MAX_CONSECUTIVE_FAILURES` | `5` | Abort after this many failures in a row. |
+| `FAILURE_COOLDOWN_MS` | `60000` | Cooldown after every third consecutive failure. |
+
+### Behaviour
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `DRY_RUN` | `false` | Fill forms but never submit. |
+| `ASSUME_YES` | `false` | Skip the confirmation prompt. |
+| `STOP_ON_ERROR` | `false` | Abort the whole run on the first failed topic. |
+| `STATE_FILE` | `.state.json` | Local submission record used for resume. |
+
+### Browser
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `HEADLESS` | `false` | Visible window. Keep it visible so you can log in and watch what happens. |
+| `BROWSER_CHANNEL` | `chrome` | `chrome`, `msedge`, `chromium`, or empty for Playwright's bundled browser. |
+| `BROWSER_EXECUTABLE_PATH` | *(empty)* | Explicit browser binary; overrides the channel. |
+| `PROFILE_DIR` | `.browser-profile` | Persistent profile (keeps the login between runs). |
+| `PERSIST_COOKIES` | `true` | Snapshot cookies so the session survives a restart. |
+| `COOKIE_FILE` | `.cookies.json` | Cookie snapshot location. |
+| `VIEWPORT_WIDTH` / `VIEWPORT_HEIGHT` | `1440` / `900` | Window size. |
+| `LOCALE` | `en-IN` | Browser locale. |
+| `TIMEZONE` | `Asia/Kolkata` | Browser timezone. |
+| `LOGIN_TIMEOUT_MS` | `600000` | How long to wait for manual login. |
+
+### Logging and markup
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `LOG_DIR` | `logs` | Where run logs are written. |
+| `ELEMENT_PREFIX` | `cphMain` | Prefix of the portal's ASP.NET control ids. Only change if the portal renames its fields. |
+
+## How durations are chosen
+
+Each topic label ends with its lecture date, e.g. `dated : 03-11-2026` (day-month-year). The tool:
+
+1. Parses that date.
+2. Decides lab vs theory by matching the **course name** against `LAB_PATTERN`.
+3. Compares the date with `LATE_CUTOFF` and picks one of the four durations.
+
+| Course | Lecture date | Duration |
+| --- | --- | --- |
+| `Probability and Statistics` | 2026-09-01 | `DURATION_THEORY` → 60 |
+| `Probability and Statistics` | 2026-11-04 | `DURATION_THEORY_LATE` → 50 |
+| `Operating System Lab` | 2026-09-08 | `DURATION_LAB` → 120 |
+| `Operating System Lab` | 2026-11-12 | `DURATION_LAB_LATE` → 100 |
+| Any | no parseable date | the non-late value for its type |
+
+If your institution changes the rule (different cutoff, different minutes, labs named differently), change the env vars — no code edit needed. For example:
+
+```env
+LATE_CUTOFF=2027-02-01
+DURATION_THEORY=55
+DURATION_THEORY_LATE=45
+DURATION_LAB=110
+DURATION_LAB_LATE=90
+LAB_PATTERN=practical|lab
+```
+
+## Resuming, logs and state
+
+- **Resume:** re-running is safe. Topics you already acknowledged are gone from the portal; anything recorded locally is skipped. Failures are retried on the next run.
+- **State:** `.state.json` maps course → topic → `{ duration, rating, comments, delivered, at }`. Delete it to forget the local history (it does not undo anything on the portal).
+- **Logs:** every run writes `logs/run-<timestamp>.log` (or `dry-run-…`, `verify-…`). Each successful topic is a line with its course, duration and label.
+- **Privacy:** `.env`, `.state.json`, `.cookies.json`, `.browser-profile/` and `logs/` are gitignored. Don't commit them — they contain your session and personal records.
+
+## Troubleshooting
+
+**It keeps saying “Login required”.** The window must stay open while you sign in, including the captcha. If you take longer than `LOGIN_TIMEOUT_MS`, raise it. Headless mode can't be used before you're logged in.
+
+**`Server Busy Please try after some time`.** The portal is throttling. The tool reloads and retries; if it happens repeatedly, raise `DELAY_MIN_MS` / `DELAY_MAX_MS` (e.g. `2000`/`3200`) and re-run — it resumes where it left off.
+
+**The session expires mid-run.** The tool notices the login page, pauses and waits for you to sign in again, then continues.
+
+**A duration is rejected.** Some deployments validate the class duration. Use a value the portal accepts; nothing else needs changing.
+
+**“Could not launch a browser”.** Install Google Chrome, or run `npx playwright install chromium` and set `BROWSER_CHANNEL=` (empty) so the bundled browser is used.
+
+**The form isn't found after a portal update.** The control ids probably changed. Set `ELEMENT_PREFIX` accordingly, or open an issue with the new ids.
+
+**`EACCES` / profile lock.** Close any other Chrome instance using `.browser-profile`, or delete that directory (you'll log in again).
+
+## Project structure
+
+```
+src/
+  config.js    environment parsing, validation, duration rules
+  browser.js   browser resolution, persistent profile, cookie snapshot
+  portal.js    page primitives: postbacks, dropdowns, fill, submit-and-confirm
+  runner.js    scan, submit loop, retries, state, summaries
+  index.js     CLI: run / list / verify, confirmation, logging
+test/
+  mock-portal.js  ASP.NET-like fixture with the same element ids
+  e2e.js          list → run → assertions (durations, rating, comments)
+```
+
+The portal markup is intentionally isolated in `src/portal.js` and the selectors in `src/config.js`, so a redesign only needs those touched.
+
+## Testing
+
+```bash
+npm test
+```
+
+The test spins up a local mock of the acknowledgement page (same ids, same postback behaviour), then runs the real CLI against it and checks that:
+
+- `list` sees every pending topic and submits nothing,
+- durations are 60 / 50 for theory and 120 / 100 for labs,
+- rating, comment and delivered state arrive correctly,
+- nothing is left pending afterwards.
+
+No network access or real account is involved.
+
+## License
+
+MIT © [Salik](mailto:contact@salikkhan.com)
