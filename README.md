@@ -67,7 +67,7 @@ npm run gui
 
 Sign in once in the portal browser when it opens. Then use **Topics** for a read-only scan, **Run → Dry run** to fill the forms without submitting, and **Run → Start live run** to submit after the confirmation prompt. **Verify** shows pending counts per course, and **Settings** edits all 45 values. There is no separate "preview" step: the Topics scan lists pending topics and their durations without submitting.
 
-To keep the browser window out of the way, enable **Settings → Browser → Headless mode** and save. Sign in once with **Open portal browser** first; if the session is missing, a headless run stops immediately and tells you to sign in rather than waiting invisibly.
+Signing in needs a visible window, so headless mode starts off. After your first successful sign-in the app saves the session and switches **Settings → Browser → Headless mode** on automatically, so later runs have no browser window. If the session expires, the run stops immediately and opens a visible window for you to sign in again. You can turn headless off in Settings whenever you want to watch a run.
 
 ### Command line
 
@@ -323,7 +323,7 @@ Copy `.env.example` to `.env` and edit. Every portal form field is exposed. Full
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `HEADLESS` | `false` | Hide the browser window. Sign in once with a visible browser; a run with no session fails immediately with instructions. |
+| `HEADLESS` | `false` | Hide the browser window. The desktop app switches this on after your first sign-in; turning it off once is an explicit choice and is kept. |
 | `BROWSER_CHANNEL` | `chrome` | `chrome`, `msedge`, `chromium`, or empty for Playwright's bundled browser. |
 | `BROWSER_EXECUTABLE_PATH` | *(empty)* | Explicit browser binary; overrides the channel. |
 | `PROFILE_DIR` | `.browser-profile` | Persistent profile (keeps the login between runs). |
@@ -377,7 +377,7 @@ LAB_PATTERN=practical|lab
 
 ## Troubleshooting
 
-**It keeps saying “Login required”.** The window must stay open while you sign in, including the captcha. If you take longer than `LOGIN_TIMEOUT_MS`, raise it. Headless mode can't be used before you're logged in.
+**It keeps saying “Login required”.** The window must stay open while you sign in, including the captcha. If you take longer than `LOGIN_TIMEOUT_MS`, raise it. The desktop app starts with a visible window and only switches to headless once a session is saved, so there is always a window to sign in.
 
 **`Server Busy Please try after some time`.** The portal is throttling. The tool reloads and retries; if it happens repeatedly, raise `DELAY_MIN_MS` / `DELAY_MAX_MS` (e.g. `2000`/`3200`) and re-run — it resumes where it left off.
 
@@ -440,7 +440,7 @@ The web GUI test loads the page in a headless browser and checks that:
 - the confirmation dialog and one-job lock work,
 - a live run uses the saved rating and acknowledges all four topics.
 
-Run only the web GUI test with `npm run test:gui`. No network access or real account is involved. A small guard test also checks that a headless run fails fast with sign-in instructions instead of waiting on the login screen.
+Run only the web GUI test with `npm run test:gui`. No network access or real account is involved. A small guard test also checks that a headless run fails fast with sign-in instructions instead of waiting on the login screen, and another checks that the desktop app only switches to headless after a saved session.
 
 The native test opens the real Qt window under `qode` and drives the same actions through the actual widgets: scan, verify, dry run, live run, the one-job lock, and saving settings. It also checks that invalid settings are rejected before writing `.env`:
 

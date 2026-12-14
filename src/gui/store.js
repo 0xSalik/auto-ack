@@ -175,6 +175,12 @@ function envFile() {
   return override ? path.resolve(config.ROOT, override) : path.join(config.ROOT, '.env');
 }
 
+/** True when a setting is explicitly present in the shell or the env file. */
+function isConfigured(key) {
+  if (Object.prototype.hasOwnProperty.call(process.env, key)) return true;
+  return Object.prototype.hasOwnProperty.call(config.readEnvFile(envFile()), key);
+}
+
 function displayPath(file) {
   const relative = path.relative(config.ROOT, file);
   return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative : file;
@@ -187,6 +193,7 @@ module.exports = {
   check,
   save,
   envFile,
+  isConfigured,
   displayPath,
   humanize,
 };

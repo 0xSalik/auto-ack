@@ -29,6 +29,7 @@ const {
 const pkg = require('../../package.json');
 const fields = require('./fields');
 const store = require('./store');
+const headless = require('./headless');
 const { createController } = require('./controller');
 const { STYLESHEET } = require('./theme');
 const ui = require('./ui');
@@ -150,6 +151,7 @@ function start() {
   const state = {
     running: false,
     launching: null,
+    openingBrowser: false,
   };
 
   let settingsPage = null;
@@ -237,8 +239,9 @@ function start() {
 
   selectPage(0);
   updateBrowser(controller.snapshot().browser);
-  updateConfigLine();
   settingsPage.load();
+  enableHeadlessIfReady();
+  updateConfigLine();
   refreshRunButtons();
   run.setStatus('Idle', 'idle');
 
@@ -751,7 +754,16 @@ function start() {
       }
     }
 
-    return { page, load, save, collect, showError, showSuccess, entries };
+    return {
+      page,
+      load,
+      save,
+      collect,
+      showError,
+      showSuccess,
+      entries,
+      isDirty: () => saveButton.isEnabled(),
+    };
   }
 
   // --------------------------------------------------------------- settings controls
@@ -816,6 +828,35 @@ function start() {
   }
 
   // ------------------------------------------------------------------ actions
+  /**
+   * After the first successful sign-in, hide the browser automatically — but
+   * only when the user has not chosen a HEADLESS value themselves.
+   */
+  function enableHeadlessIfReady() {
+    try {
+      const enabled = headless.enableIfReady({
+        browser: controller.snapshot().browser,
+        dirty: settingsPage.isDirty(),
+      });
+      if (enabled) settingsPage.load();
+      return enabled;
+    } catch {
+      return false;
+    }
+  }
+
+  async function openBrowserForSignIn() {
+    if (state.openingBrowser) return;
+    state.openingBrowser = true;
+    try {
+      await controller.openBrowser();
+    } catch (error) {
+      message(win, error.message, 'Sign in');
+    } finally {
+      state.openingBrowser = false;
+    }
+  }
+
   function startJob(action) {
     if (state.running) return;
 
@@ -977,12 +1018,29 @@ function start() {
                 ? 'Check finished.'
                 : 'Finished. Review the per-course result above.'
           );
+          if (enableHeadlessIfReady()) {
+            updateConfigLine();
+            run.progressText.setText(
+              'Signed in. Future runs will hide the browser window (change this in Settings → Browser).'
+            );
+            if (controller.snapshot().browser.open) {
+              controller.closeBrowser().catch(() => {});
+            }
+          }
         } else if (job.status === 'stopped') {
           run.setStatus('Stopped', 'warning');
           run.progressText.setText('Stopped. Acknowledged topics are kept; a re-run is safe.');
         } else if (job.status === 'error') {
-          run.setStatus('Failed', 'error');
-          run.progressText.setText(job.error || 'The job failed. See the activity log.');
+          if (/^Login required/.test(job.error || '')) {
+            run.setStatus('Sign in', 'warning');
+            run.progressText.setText(
+              'Sign in in the browser window, then start the run again. Future runs will stay hidden.'
+            );
+            openBrowserForSignIn();
+          } else {
+            run.setStatus('Failed', 'error');
+            run.progressText.setText(job.error || 'The job failed. See the activity log.');
+          }
         }
 
         if (job.status === 'error' || job.status === 'stopped') {

@@ -41,7 +41,7 @@
     "verify": "node src/index.js verify",
     "gui": "qode src/gui/app.js",
     "gui:web": "node src/gui/server.js",
-    "test": "node test/e2e.js && node test/gui.js && node test/headless-login.js",
+    "test": "node test/e2e.js && node test/gui.js && node test/headless-login.js && node test/headless-auto.js",
     "test:gui": "node test/gui.js",
     "test:native": "qode test/native.js",
     "test:native:smoke": "qode test/native-smoke.js"

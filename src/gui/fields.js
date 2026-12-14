@@ -312,7 +312,7 @@ const GROUPS = [
         type: 'boolean',
         onLabel: 'Headless',
         offLabel: 'Visible window',
-        hint: 'No browser window. Sign in once with Open portal browser first.',
+        hint: 'No browser window. Turns on after your first sign-in so the window stays out of the way.',
       },
       {
         key: 'BROWSER_CHANNEL',
