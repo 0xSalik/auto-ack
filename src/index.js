@@ -206,11 +206,14 @@ async function main() {
   );
 
   let stopping = false;
-  process.on('SIGINT', () => {
+  const requestStop = (signal) => {
     if (stopping) process.exit(130);
     stopping = true;
-    log('Stop requested — finishing the current topic first (Ctrl+C again to force).');
-  });
+    log(`${signal} received — finishing the current topic first (signal again to force).`);
+    setTimeout(() => process.exit(130), 30000).unref();
+  };
+  process.on('SIGINT', () => requestStop('SIGINT'));
+  process.on('SIGTERM', () => requestStop('SIGTERM'));
 
   log(`${pkg.name} v${pkg.version} — ${options.command}`);
   log(`Log file: ${path.relative(cfg.root, file)}`);
