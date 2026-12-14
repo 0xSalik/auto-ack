@@ -45,6 +45,13 @@ class Portal {
   }
 
   async waitForLogin() {
+    if (this.cfg.browser.headless) {
+      throw new Error(
+        'Login required, but HEADLESS is enabled. Set HEADLESS=false (or use the GUI\'s ' +
+          'Open portal browser), sign in once, then retry.'
+      );
+    }
+
     const seconds = Math.round(this.cfg.browser.loginTimeout / 1000);
     this.log('Login required — sign in inside the browser window (registration number, password, captcha).');
     this.log(`Waiting up to ${seconds}s for the portal session ...`);
