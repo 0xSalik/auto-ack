@@ -15,7 +15,7 @@ function timestamp(date = new Date()) {
  * Writes the same timestamped lines to the console (unless quiet) and to a
  * fresh file under LOG_DIR. The caller is responsible for close().
  */
-function createLogger(cfg, kind, { quiet = false } = {}) {
+function createLogger(cfg, kind, { quiet = false, sink } = {}) {
   fs.mkdirSync(cfg.logging.dir, { recursive: true });
   const file = path.join(cfg.logging.dir, `${kind}-${timestamp()}.log`);
   const stream = fs.createWriteStream(file, { flags: 'a' });
@@ -23,6 +23,7 @@ function createLogger(cfg, kind, { quiet = false } = {}) {
     const line = `[${new Date().toLocaleTimeString('en-GB')}] ${message}`;
     if (!quiet) console.log(line);
     stream.write(`${line}\n`);
+    if (typeof sink === 'function') sink(line);
   };
   const close = () =>
     new Promise((resolve) => {

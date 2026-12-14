@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>auto-ack</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-name">auto-ack</div>
+        <div class="brand-sub">IUST lecture acknowledgement</div>
+      </div>
+
+      <nav class="nav" aria-label="Sections">
+        <button class="nav-item" type="button" data-view="run">Run</button>
+        <button class="nav-item" type="button" data-view="topics">Topics</button>
+        <button class="nav-item" type="button" data-view="verify">Verify</button>
+        <button class="nav-item" type="button" data-view="settings">
+          Settings
+          <span class="nav-dot" id="settings-dirty-dot" hidden></span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="browser-status">
+          <span class="dot" id="browser-dot"></span>
+          <span id="browser-label">Browser closed</span>
+        </div>
+        <div class="session-line" id="session-label">No saved session</div>
+        <div class="browser-actions">
+          <button class="text-button" id="open-browser" type="button">Open browser</button>
+          <button class="text-button" id="close-browser" type="button" hidden>Close</button>
+        </div>
+        <div class="version" id="version">auto-ack</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Run</h1>
+          <p class="page-subtitle" id="page-subtitle">Acknowledge pending topics, live or as a dry run.</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="job-pill" id="job-pill" hidden>
+            <span class="spinner-dot"></span>
+            <span id="job-pill-text">Running</span>
+          </span>
+          <button class="button danger" id="stop-button" type="button" hidden>Stop</button>
+        </div>
+      </header>
+
+      <div class="banner error" id="global-error" hidden></div>
+
+      <section class="view" id="view-run" data-view="run">
+        <div class="banner warning" id="run-invalid" hidden></div>
+        <div class="banner warning" id="run-dirty" hidden>
+          You have unsaved settings. This run uses the saved values.
+          <button class="inline-link" type="button" data-goto="settings">Review settings</button>
+        </div>
+
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-head">
+              <h2>Acknowledgement run</h2>
+              <span class="tag">Live</span>
+            </div>
+            <p class="card-copy">
+              Submits a real acknowledgement for every pending topic in the selected courses.
+              A browser window opens; sign in there if the session has expired.
+            </p>
+            <dl class="facts" id="run-facts"></dl>
+            <div class="button-row">
+              <button class="button primary" id="start-run" type="button">Start live run</button>
+              <button class="button" id="start-dry" type="button">Dry run</button>
+            </div>
+            <p class="fine-print">A dry run fills the form but never clicks Submit.</p>
+          </section>
+
+          <section class="card">
+            <h2>Before you start</h2>
+            <ul class="checklist">
+              <li>Only acknowledge lectures that were actually delivered.</li>
+              <li>The browser stays open while the run works. Sign in if prompted.</li>
+              <li>Already acknowledged topics are skipped, so re-runs are safe.</li>
+            </ul>
+            <div class="mini-facts">
+              <div><span>Session</span><strong id="side-session">Portal default</strong></div>
+              <div><span>Browser</span><strong id="side-browser">Chrome</strong></div>
+              <div><span>Settings</span><strong id="side-env">.env</strong></div>
+            </div>
+            <button class="button ghost" id="edit-settings" type="button">Edit settings</button>
+          </section>
+        </div>
+
+        <section class="card activity" id="activity">
+          <div class="activity-head">
+            <div class="activity-title">
+              <h2>Activity</h2>
+              <span class="status-text" id="activity-status">Idle</span>
+            </div>
+            <button class="text-button" id="clear-log" type="button">Clear view</button>
+          </div>
+          <div class="progress-row">
+            <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+            <span class="progress-label" id="progress-label">Waiting for a run</span>
+          </div>
+          <div class="log" id="log" role="log" aria-live="polite"></div>
+          <div class="result" id="run-result" hidden></div>
+        </section>
+      </section>
+
+      <section class="view" id="view-topics" data-view="topics" hidden>
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Pending topics</h2>
+              <p class="card-copy">Read-only. Scans the selected courses and shows the duration each topic would use.</p>
+            </div>
+            <button class="button primary" id="scan-topics" type="button">Scan topics</button>
+          </div>
+          <div class="banner error" id="topics-error" hidden></div>
+          <div class="meta-line" id="topics-meta" hidden></div>
+          <div class="empty" id="topics-empty">
+            <p>No scan yet.</p>
+            <p class="muted">Run a scan to see pending topics grouped by course.</p>
+          </div>
+          <div id="topics-result"></div>
+        </section>
+      </section>
+
+      <section class="view" id="view-verify" data-view="verify" hidden>
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Pending counts</h2>
+              <p class="card-copy">Read-only. Checks the selected courses and reports what is left.</p>
+            </div>
+            <button class="button primary" id="run-verify" type="button">Check pending counts</button>
+          </div>
+          <div class="banner error" id="verify-error" hidden></div>
+          <div class="meta-line" id="verify-meta" hidden></div>
+          <div class="empty" id="verify-empty">
+            <p>No check yet.</p>
+            <p class="muted">Run a check to see pending counts per course.</p>
+          </div>
+          <div id="verify-result"></div>
+        </section>
+      </section>
+
+      <section class="view" id="view-settings" data-view="settings" hidden>
+        <p class="settings-note">
+          Saved to <code id="settings-file">.env</code> and shared with the CLI.
+          Shell environment variables take precedence over the file outside the GUI.
+        </p>
+        <div class="banner error" id="settings-error" hidden></div>
+        <div class="banner warning" id="settings-shell" hidden></div>
+        <form id="settings-form"></form>
+        <div class="settings-bar">
+          <div class="settings-bar-status">
+            <span class="dot" id="dirty-dot" hidden></span>
+            <span id="settings-status">No unsaved changes</span>
+          </div>
+          <div class="settings-bar-actions">
+            <button class="button ghost" id="discard-settings" type="button" disabled>Discard</button>
+            <button class="button" id="defaults-settings" type="button">Restore defaults</button>
+            <button class="button primary" id="save-settings" type="button" disabled>Save settings</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog class="dialog" id="confirm-dialog">
+    <form method="dialog">
+      <h2 id="confirm-title">Confirm</h2>
+      <p id="confirm-body"></p>
+      <div class="dialog-actions">
+        <button class="button ghost" type="submit" value="cancel">Cancel</button>
+        <button class="button primary" id="confirm-yes" type="submit" value="confirm">Continue</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

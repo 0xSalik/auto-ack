@@ -303,6 +303,7 @@ module.exports = {
   DEFAULTS,
   build,
   rawEnv,
+  readEnvFile,
   describe,
   durationFor,
   isLabCourse,
