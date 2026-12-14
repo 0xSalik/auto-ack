@@ -50,11 +50,33 @@ class Portal {
     this.log(`Waiting up to ${seconds}s for the portal session ...`);
 
     const deadline = Date.now() + this.cfg.browser.loginTimeout;
+    let triedForm = false;
+
     while (Date.now() < deadline) {
       await sleep(2000);
-      if (!this.page.url().includes('/Account/Login') && (await this.hasForm())) {
+
+      // Still on the login screen: keep waiting for the user.
+      if (this.page.url().includes('/Account/Login')) continue;
+
+      // Signed in. Some flows land on the dashboard instead of the ReturnUrl,
+      // so go to the acknowledgement form ourselves (once).
+      if (await this.hasForm()) {
         this.log('Logged in.');
         return;
+      }
+      if (!triedForm) {
+        triedForm = true;
+        await this.page
+          .goto(this.cfg.portal.startUrl, {
+            waitUntil: 'domcontentloaded',
+            timeout: this.cfg.pacing.navTimeout,
+          })
+          .catch(() => {});
+        await this.page.waitForTimeout(500);
+        if (!this.page.url().includes('/Account/Login') && (await this.hasForm())) {
+          this.log('Logged in.');
+          return;
+        }
       }
     }
     throw new Error(
