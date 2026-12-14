@@ -2,9 +2,10 @@
 
 /**
  * Configuration is resolved from, in order of precedence:
- *   1. process.env (shell / CI)
- *   2. .env file in the repo root
- *   3. defaults below
+ *   1. explicit overrides (CLI flags, GUI form)
+ *   2. process.env (shell / CI)
+ *   3. .env file in the repo root
+ *   4. defaults below
  *
  * Every value that can be typed into the portal form can be overridden here.
  */
@@ -78,7 +79,8 @@ const DEFAULTS = {
 };
 
 function readEnvFile(file) {
-  if (!fs.existsSync(file)) return;
+  const values = {};
+  if (!fs.existsSync(file)) return values;
   for (const raw of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
@@ -92,127 +94,123 @@ function readEnvFile(file) {
     ) {
       value = value.slice(1, -1);
     }
-    if (process.env[key] === undefined) process.env[key] = value;
+    values[key] = value;
   }
+  return values;
 }
 
-function input(name) {
-  const value = process.env[name];
-  if (value === undefined) return DEFAULTS[name];
-  return value;
-}
-
-function asInt(name) {
-  const raw = input(name).trim();
-  const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n)) throw new Error(`${name} must be an integer, got "${raw}"`);
-  return n;
-}
-
-function asBool(name) {
-  const raw = String(input(name)).trim().toLowerCase();
-  if (['1', 'true', 'yes', 'y', 'on'].includes(raw)) return true;
-  if (['0', 'false', 'no', 'n', 'off'].includes(raw)) return false;
-  throw new Error(`${name} must be a boolean, got "${raw}"`);
-}
-
-function asList(name) {
-  return String(input(name))
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-function asDate(name) {
-  const raw = String(input(name)).trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
-  if (!match) throw new Error(`${name} must be YYYY-MM-DD, got "${raw}"`);
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-}
-
-function asRegex(name, { optional = false } = {}) {
-  const raw = String(input(name)).trim();
-  if (!raw && optional) return null;
-  try {
-    return new RegExp(raw, 'i');
-  } catch (error) {
-    throw new Error(`${name} is not a valid regular expression: ${error.message}`);
-  }
-}
-
-function resolvePath(p) {
-  return path.isAbsolute(p) ? p : path.join(ROOT, p);
+/** Merged raw (string) environment, without interpreting the values. */
+function rawEnv(overrides = {}) {
+  return { ...readEnvFile(path.join(ROOT, '.env')), ...process.env, ...overrides };
 }
 
 function build(overrides = {}) {
-  readEnvFile(path.join(ROOT, '.env'));
-  Object.assign(process.env, overrides);
+  const env = rawEnv(overrides);
 
-  const prefix = input('ELEMENT_PREFIX');
+  const str = (name) => {
+    const value = env[name];
+    if (value === undefined) return DEFAULTS[name] ?? '';
+    return String(value);
+  };
+  const int = (name) => {
+    const raw = str(name).trim();
+    const n = Number.parseInt(raw, 10);
+    if (!Number.isFinite(n)) throw new Error(`${name} must be an integer, got "${raw}"`);
+    return n;
+  };
+  const bool = (name) => {
+    const raw = str(name).trim().toLowerCase();
+    if (['1', 'true', 'yes', 'y', 'on'].includes(raw)) return true;
+    if (['0', 'false', 'no', 'n', 'off'].includes(raw)) return false;
+    throw new Error(`${name} must be a boolean, got "${raw}"`);
+  };
+  const list = (name) =>
+    str(name)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const date = (name) => {
+    const raw = str(name).trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    if (!match) throw new Error(`${name} must be YYYY-MM-DD, got "${raw}"`);
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  };
+  const regex = (name, { optional = false } = {}) => {
+    const raw = str(name).trim();
+    if (!raw && optional) return null;
+    try {
+      return new RegExp(raw, 'i');
+    } catch (error) {
+      throw new Error(`${name} is not a valid regular expression: ${error.message}`);
+    }
+  };
+  const resolvePath = (p) => (path.isAbsolute(p) ? p : path.join(ROOT, p));
+
+  const prefix = str('ELEMENT_PREFIX');
 
   const cfg = {
     root: ROOT,
     portal: {
-      baseUrl: input('PORTAL_BASE_URL').replace(/\/+$/, ''),
-      path: input('ACK_PAGE_PATH'),
+      baseUrl: str('PORTAL_BASE_URL').replace(/\/+$/, ''),
+      path: str('ACK_PAGE_PATH'),
       startUrl: '',
-      session: input('SESSION').trim(),
+      session: str('SESSION').trim(),
     },
     selection: {
-      courses: asList('COURSES'),
-      excludeCourses: asList('EXCLUDE_COURSES'),
-      topicMatch: asRegex('TOPIC_MATCH', { optional: true }),
-      maxPerCourse: asInt('MAX_TOPICS_PER_COURSE'),
+      courses: list('COURSES'),
+      excludeCourses: list('EXCLUDE_COURSES'),
+      topicMatch: regex('TOPIC_MATCH', { optional: true }),
+      maxPerCourse: int('MAX_TOPICS_PER_COURSE'),
     },
     form: {
-      delivered: asBool('DELIVERED'),
-      rating: asInt('RATING'),
-      comments: input('COMMENTS'),
+      delivered: bool('DELIVERED'),
+      rating: int('RATING'),
+      comments: str('COMMENTS'),
     },
     durations: {
-      theory: asInt('DURATION_THEORY'),
-      theoryLate: asInt('DURATION_THEORY_LATE'),
-      lab: asInt('DURATION_LAB'),
-      labLate: asInt('DURATION_LAB_LATE'),
-      cutoff: asDate('LATE_CUTOFF'),
-      labPattern: asRegex('LAB_PATTERN'),
+      theory: int('DURATION_THEORY'),
+      theoryLate: int('DURATION_THEORY_LATE'),
+      lab: int('DURATION_LAB'),
+      labLate: int('DURATION_LAB_LATE'),
+      cutoff: date('LATE_CUTOFF'),
+      labPattern: regex('LAB_PATTERN'),
     },
     pacing: {
-      delayMin: asInt('DELAY_MIN_MS'),
-      delayMax: asInt('DELAY_MAX_MS'),
-      settle: asInt('SETTLE_MS'),
-      postbackTimeout: asInt('POSTBACK_TIMEOUT_MS'),
-      navTimeout: asInt('NAV_TIMEOUT_MS'),
-      retries: asInt('RETRIES'),
-      retryBackoff: asInt('RETRY_BACKOFF_MS'),
-      coursePauseMin: asInt('COURSE_PAUSE_MIN_MS'),
-      coursePauseMax: asInt('COURSE_PAUSE_MAX_MS'),
-      maxConsecutiveFailures: asInt('MAX_CONSECUTIVE_FAILURES'),
-      failureCooldown: asInt('FAILURE_COOLDOWN_MS'),
+      delayMin: int('DELAY_MIN_MS'),
+      delayMax: int('DELAY_MAX_MS'),
+      settle: int('SETTLE_MS'),
+      postbackTimeout: int('POSTBACK_TIMEOUT_MS'),
+      navTimeout: int('NAV_TIMEOUT_MS'),
+      retries: int('RETRIES'),
+      retryBackoff: int('RETRY_BACKOFF_MS'),
+      coursePauseMin: int('COURSE_PAUSE_MIN_MS'),
+      coursePauseMax: int('COURSE_PAUSE_MAX_MS'),
+      maxConsecutiveFailures: int('MAX_CONSECUTIVE_FAILURES'),
+      failureCooldown: int('FAILURE_COOLDOWN_MS'),
     },
     behaviour: {
-      dryRun: asBool('DRY_RUN'),
-      assumeYes: asBool('ASSUME_YES'),
-      stopOnError: asBool('STOP_ON_ERROR'),
-      stateFile: resolvePath(input('STATE_FILE')),
+      dryRun: bool('DRY_RUN'),
+      assumeYes: bool('ASSUME_YES'),
+      stopOnError: bool('STOP_ON_ERROR'),
+      stateFile: resolvePath(str('STATE_FILE')),
     },
     browser: {
-      headless: asBool('HEADLESS'),
-      channel: input('BROWSER_CHANNEL') || undefined,
-      executablePath: input('BROWSER_EXECUTABLE_PATH') || undefined,
-      profileDir: resolvePath(input('PROFILE_DIR')),
-      persistCookies: asBool('PERSIST_COOKIES'),
-      cookieFile: resolvePath(input('COOKIE_FILE')),
+      headless: bool('HEADLESS'),
+      channel: str('BROWSER_CHANNEL') || undefined,
+      executablePath: str('BROWSER_EXECUTABLE_PATH') || undefined,
+      profileDir: resolvePath(str('PROFILE_DIR')),
+      persistCookies: bool('PERSIST_COOKIES'),
+      cookieFile: resolvePath(str('COOKIE_FILE')),
       viewport: {
-        width: asInt('VIEWPORT_WIDTH'),
-        height: asInt('VIEWPORT_HEIGHT'),
+        width: int('VIEWPORT_WIDTH'),
+        height: int('VIEWPORT_HEIGHT'),
       },
-      locale: input('LOCALE'),
-      timezone: input('TIMEZONE'),
-      loginTimeout: asInt('LOGIN_TIMEOUT_MS'),
+      locale: str('LOCALE'),
+      timezone: str('TIMEZONE'),
+      loginTimeout: int('LOGIN_TIMEOUT_MS'),
     },
     logging: {
-      dir: resolvePath(input('LOG_DIR')),
+      dir: resolvePath(str('LOG_DIR')),
     },
     selectors: {
       session: `#${prefix}_ddlSession`,
@@ -228,7 +226,7 @@ function build(overrides = {}) {
   };
 
   cfg.portal.startUrl =
-    input('START_URL').trim() || `${cfg.portal.baseUrl}${cfg.portal.path}`;
+    str('START_URL').trim() || `${cfg.portal.baseUrl}${cfg.portal.path}`;
 
   validate(cfg);
   return cfg;
@@ -302,7 +300,9 @@ function formatDate(date) {
 
 module.exports = {
   ROOT,
+  DEFAULTS,
   build,
+  rawEnv,
   describe,
   durationFor,
   isLabCourse,

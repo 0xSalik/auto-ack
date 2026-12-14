@@ -133,12 +133,16 @@ async function acknowledgeTopic(portal, course, topic, duration, cfg) {
   return portal.submitAndConfirm(topic);
 }
 
-async function run(cfg, { context, log, shouldStop }) {
+async function run(cfg, { context, log, shouldStop, onProgress }) {
+  const progressEvent = (event) => {
+    if (typeof onProgress === 'function') onProgress(event);
+  };
   const startedAt = Date.now();
   const state = new State(cfg.behaviour.stateFile);
   state.data.portal = cfg.portal.baseUrl;
   state.data.session = cfg.portal.session || null;
 
+  progressEvent({ phase: 'scan', done: 0, total: 0 });
   const { plan, total } = await scan(cfg, { context, log, shouldStop });
 
   const summary = {
@@ -154,9 +158,11 @@ async function run(cfg, { context, log, shouldStop }) {
   if (!total) {
     log('Nothing pending — every topic is already acknowledged.');
     summary.elapsedMs = Date.now() - startedAt;
+    progressEvent({ phase: 'done', total: 0, done: 0 });
     return summary;
   }
   log(`Total pending: ${total}${cfg.behaviour.dryRun ? ' (dry run — nothing will be submitted)' : ''}`);
+  progressEvent({ phase: cfg.behaviour.dryRun ? 'dry' : 'submit', total, done: 0 });
 
   // --- dry run: fill the form, log the would-be submission, never click ----
   if (cfg.behaviour.dryRun) {
@@ -187,10 +193,17 @@ async function run(cfg, { context, log, shouldStop }) {
           summary.failed += 1;
           log(`[dry] FAILED ${topic.text} (${filled.reason})`);
         }
+        progressEvent({
+          phase: 'dry',
+          total,
+          done: summary.submitted + summary.failed,
+          course: course.text,
+        });
         await sleep(jitter(cfg.pacing.delayMin, cfg.pacing.delayMax));
       }
     }
     summary.elapsedMs = Date.now() - startedAt;
+    progressEvent({ phase: 'done', total, done: summary.submitted + summary.failed });
     return summary;
   }
 
@@ -307,6 +320,12 @@ async function run(cfg, { context, log, shouldStop }) {
         }
       }
 
+      progressEvent({
+        phase: 'submit',
+        total,
+        done: summary.submitted + summary.failed,
+        course: course.text,
+      });
       await sleep(jitter(cfg.pacing.delayMin, cfg.pacing.delayMax));
     }
 
@@ -322,6 +341,7 @@ async function run(cfg, { context, log, shouldStop }) {
 
   state.save();
   summary.elapsedMs = Date.now() - startedAt;
+  progressEvent({ phase: 'done', total, done: total });
   return summary;
 }
 

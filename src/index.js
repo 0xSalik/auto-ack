@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 
 const config = require('./config');
 const { launch, saveCookies } = require('./browser');
+const { createLogger } = require('./log');
 const runner = require('./runner');
 
 const pkg = require('../package.json');
@@ -117,31 +117,6 @@ function envOverrides(flags) {
   if (flags.limit !== undefined) overrides.MAX_TOPICS_PER_COURSE = String(flags.limit);
   if (flags.session) overrides.SESSION = flags.session;
   return overrides;
-}
-
-function timestamp() {
-  const date = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return (
-    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-` +
-    `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
-  );
-}
-
-function createLogger(cfg, kind, { quiet = false } = {}) {
-  fs.mkdirSync(cfg.logging.dir, { recursive: true });
-  const file = path.join(cfg.logging.dir, `${kind}-${timestamp()}.log`);
-  const stream = fs.createWriteStream(file, { flags: 'a' });
-  const log = (message) => {
-    const line = `[${new Date().toLocaleTimeString('en-GB')}] ${message}`;
-    if (!quiet) console.log(line);
-    stream.write(`${line}\n`);
-  };
-  const close = () =>
-    new Promise((resolve) => {
-      stream.end(resolve);
-    });
-  return { log, file, close };
 }
 
 function printConfig(cfg) {
